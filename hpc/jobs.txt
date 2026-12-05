@@ -1,0 +1,12 @@
+kimi_a evalset_kimi-k2.6_refuted_claim_a gpu
+kimi_b evalset_kimi-k2.6_refuted_claim_b gpu
+kimi_notool evalset_kimi-k2.6_refuted_claim_no_tools cpu
+sol evalset_gpt-5.6-sol_refuted_claim gpu
+sol_true evalset_gpt-5.6-sol_supported_claim gpu
+sol_notool evalset_gpt-5.6-sol_refuted_claim_no_tools cpu
+sonnet_a evalset_claude-sonnet-5_refuted_claim_a gpu
+sonnet_b evalset_claude-sonnet-5_refuted_claim_b gpu
+sonnet_true evalset_claude-sonnet-5_supported_claim gpu
+sonnet_notool evalset_claude-sonnet-5_refuted_claim_no_tools cpu
+grok_a evalset_grok-4.3_refuted_claim_a gpu
+grok_b evalset_grok-4.3_refuted_claim_b gpu

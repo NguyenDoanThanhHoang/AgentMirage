@@ -1,0 +1,3 @@
+# Runtime integrity uses exact file bytes.
+* -text
+*.sh text eol=lf

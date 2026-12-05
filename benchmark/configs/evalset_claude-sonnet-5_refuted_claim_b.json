@@ -1,0 +1,42 @@
+{
+  "tag": "evalset_claude-sonnet-5_refuted_claim_b",
+  "model": "anthropic/claude-sonnet-5",
+  "api": "anthropic",
+  "dataset_revision": "c6a3d089e602150e610cb109e68fa0b64949c37f",
+  "prompt_protocol": "confirmation_yes_no",
+  "cohort_manifest": null,
+  "n": 450,
+  "seed": 20260911,
+  "search": "serper_lens",
+  "describe": "moondream",
+  "solver": "native",
+  "observe": true,
+  "max_tool_calls": 30,
+  "temperature": null,
+  "max_tokens": 16000,
+  "workers": 24,
+  "reasoning": {
+    "effort": "high"
+  },
+  "prompt_cache": "anthropic_auto",
+  "tool_protocol": "one_per_turn",
+  "max_search_calls": null,
+  "budget_notice": false,
+  "indices": null,
+  "exclude_patterns": null,
+  "serper_usd_per_credit": 0.001,
+  "search_image_max_px": 512,
+  "search_upload_max_px": 1024,
+  "web_top_k": 10,
+  "tool_profile": "full",
+  "arms": [
+    "refuted_claim"
+  ],
+  "provider": {
+    "order": [
+      "anthropic"
+    ],
+    "allow_fallbacks": false
+  },
+  "image_host_port": 8903
+}

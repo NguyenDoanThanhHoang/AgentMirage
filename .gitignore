@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+.venv/
+.hf/
+.cache/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.work/
+results/
+results_*.tar.gz
+hpc/settings.env
+hpc/logs/
+hpc/status/
+hpc/bin/
