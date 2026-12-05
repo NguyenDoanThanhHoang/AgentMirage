@@ -12,6 +12,7 @@ export FCBENCH_ROOT="$ROOT"
 export FCBENCH_SHARED_BUDGET="$ROOT/results/api-budget.json"
 export FCBENCH_TOTAL_USD=220
 export FCBENCH_TRANSCRIPTS_ONLY=1
+unset FCBENCH_PREFLIGHT_BUDGET
 PY="$ROOT/.venv/bin/python"
 all_jobs() { awk 'NF {print $1}' hpc/jobs.txt; }
 job_field() { awk -v j="$1" -v f="$2" '$1 == j {print $f}' hpc/jobs.txt; }

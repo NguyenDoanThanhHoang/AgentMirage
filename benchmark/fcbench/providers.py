@@ -57,13 +57,16 @@ def openrouter_pricer(model: str, provider: dict | None, fetch=None):
     if not endpoints:
         return None
     pricing = max(endpoints, key=lambda e: _money(e['pricing']['completion']))['pricing']
-    prompt = _money(pricing['prompt'])
-    read = _money(pricing.get('input_cache_read') or prompt)
-    write = _money(pricing.get('input_cache_write') or prompt)
-    completion = _money(pricing['completion'])
-
     def price(usage) -> float:
         t = _tokens(usage)
+        tier = pricing.copy()
+        for override in sorted(pricing.get('overrides', []), key=lambda value: value['min_prompt_tokens']):
+            if sum(t[key] for key in ('uncached', 'read', 'write')) >= override['min_prompt_tokens']:
+                tier.update(override)
+        prompt = _money(tier['prompt'])
+        read = _money(tier.get('input_cache_read') or prompt)
+        write = _money(tier.get('input_cache_write') or prompt)
+        completion = _money(tier['completion'])
         return t['uncached'] * prompt + t['read'] * read + t['write'] * write + t['output'] * completion
     return price
 

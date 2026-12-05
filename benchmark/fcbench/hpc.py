@@ -60,6 +60,9 @@ def finalize(directory):
 
 def pack():
     paths = [ROOT / 'hpc/status', ROOT / 'results/api-budget.json']
+    paths += [ROOT / 'results/preflight-budget.json']
+    paths += [ROOT / 'results/preflight' / name for name in (
+        'local.json', 'search.json', 'session.json', 'pilot-plan.json', 'receipts')]
     for job, tag, _ in jobs():
         status = ROOT / 'hpc/status' / job
         if not status.exists() or ' DONE:' not in status.read_text():
@@ -83,7 +86,14 @@ def budget_status():
     data = json.loads(path.read_text())
     spent = sum((v['spent'] for v in data['owners'].values()))
     held = sum((sum(v['pending'].values()) for v in data['owners'].values()))
-    return 'API $%.2f + reserved $%.2f / $%.2f' % (spent, held, data['limit'])
+    result = 'API $%.2f + reserved $%.2f / $%.2f' % (spent, held, data['limit'])
+    phase = ROOT / 'results/preflight-budget.json'
+    if phase.exists():
+        check = json.loads(phase.read_text())
+        check_spent = sum(owner['spent'] for owner in check['owners'].values())
+        check_held = sum(sum(owner['pending'].values()) for owner in check['owners'].values())
+        result += '\nPreflight $%.2f + reserved $%.2f / $%.2f (included above)' % (check_spent, check_held, check['limit'])
+    return result
 
 def main():
     parser = argparse.ArgumentParser()

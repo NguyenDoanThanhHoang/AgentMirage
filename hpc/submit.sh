@@ -4,6 +4,7 @@ source "$(dirname "$0")/common.sh"
 require_keys "HF_TOKEN"
 [ -x "$PY" ] || { echo "Run bash hpc/setup.sh first"; exit 1; }
 "$PY" -c 'from fcbench.provenance import git_state; assert git_state()["dirty"] is False, "Runtime files changed; restore the delivered package."'
+"$PY" -m fcbench.readiness verify
 if [ $# -eq 0 ] || [ "$1" = all ]; then set -- $(all_jobs); fi
 exec 8>hpc/status/submit.lock
 flock -w 30 8

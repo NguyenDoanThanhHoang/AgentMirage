@@ -14,6 +14,10 @@ flock -n 9 || exit 1
 log="hpc/logs/$job.log"
 rundir="results/runs/$config"
 mkdir -p "$rundir"
+if ! "$PY" -m fcbench.readiness verify >>"$log" 2>&1; then
+    set_status "$job" "STOP: preflight missing or changed; run bash hpc/check.sh --paid"
+    exit 1
+fi
 timeup=0; child=""; result="retries"
 done_n=0; err_n=0; spent=0; valid=0
 trap 'timeup=1; [ -z "$child" ] || kill -INT -- "-$child" 2>/dev/null || true' INT TERM
@@ -34,7 +38,7 @@ echo "${SLURM_JOB_ID:-local}" > "$rundir/slurm_job"
 for attempt in $(seq 1 6); do
     if [ "$timeup" = 1 ]; then result="timeup"; break; fi
     set_status "$job" "RUNNING: attempt $attempt"
-    setsid "$PY" benchmark/scripts/run_experiment.py --config "benchmark/configs/$config.json" \
+    setsid --wait "$PY" benchmark/scripts/run_experiment.py --config "benchmark/configs/$config.json" \
         --max-usd 220 --settle-pending --force-unlock >>"$log" 2>&1 &
     child=$!; code=0
     while true; do

@@ -85,15 +85,21 @@ cat hpc/logs/check.txt
 
 This stage invokes all 14 local tools, checks GPU availability, and dry-runs two items from each of the 12 configs. Require every check to PASS. Details are in `hpc/logs/check-detail.log`; scheduler output is in `hpc/logs/check-slurm-<job-id>.out`.
 
-Then submit the paid smoke check:
+Then submit the paid preflight and pilot (it repeats the free checks first):
 
 ```bash
 bash hpc/check.sh --paid
 ```
 
-It starts the image tunnel and tests one real sample for each of the four models. Wait for this SLURM job to exit and read `hpc/logs/check.txt` again. Proceed only after all checks PASS.
+Wait for this SLURM job to finish, then read `hpc/logs/check.txt` again. It must end with **READY** before full submission is allowed. This stage:
 
-These are operational smoke checks. Models choose their own tool calls, so the paid check does not force both search tools to run or cover every task. The submit script does not automatically enforce a previous PASS; the operator must inspect the check results before submission. Tool execution checks also do not establish that the tools' factual outputs are correct.
+- Forces real calls to both `web_search` and `image_search` through the production backends and public image tunnel. Search must return linked results, image search must return usable images, and billing must be known. Together with the local stage, all **16 tools** are exercised directly.
+- Runs up to **3 real samples per distinct model/condition**: four Full false-statement settings, two true-counterpart settings, and three No-Tool settings. Repeated configs with identical settings share a pilot, so an initial pilot has at most **27 samples** across nine conditions.
+- Checks the saved pilot transcripts against the dataset and run contract. A wrong scientific answer is allowed; API failures, broken transcript structure, missing items, or unknown billing block readiness.
+
+Pilot samples are saved under the original run tags and reused by the full experiment. They are not run again. The entire preflight has a separate **$25 cumulative cap**, also counted inside the overall $220 cap. Retries do not reset either ledger. This is a ceiling, not an estimated check cost; conservative request reservations can stop a check before the nominal cap is spent.
+
+Both submission and job startup enforce the READY gate. It is bound to the checked runtime, configs, credentials, package versions, and cluster settings. Changing these invalidates it. Repeating `check.sh --paid` with an unchanged valid READY does not repeat paid requests. A failed preflight resumes its unfinished pilot items on the next attempt. These checks establish operational health on the checked setup; they do not establish factual accuracy of perception/search outputs or cover every task.
 
 ## 5. Submit and monitor
 

@@ -2,6 +2,7 @@
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
 "$PY" -m fcbench.hpc budget
+"$PY" -m fcbench.readiness verify || true
 printf '%-14s %-9s %-7s %s\n' JOB COMPLETE ERRORS STATE
 for job in $(all_jobs); do
     config="$(job_field "$job" 2)"

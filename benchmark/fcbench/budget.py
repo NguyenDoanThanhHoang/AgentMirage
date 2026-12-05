@@ -65,15 +65,17 @@ def _model_info(model, fetch=None):
 
 def _quoted_ceiling(endpoint, completion, cache, prompt_tokens=None):
     pricing = endpoint['pricing']
-    prompt = _money(pricing['prompt'])
+    tiers = [pricing, *[v for v in pricing.get('overrides', []) if isinstance(v, dict)]]
+    prompt = max(_money(t.get('prompt', pricing['prompt'])) for t in tiers)
     if cache:
-        prompt = max(prompt, _money(pricing.get('input_cache_write') or prompt * 1.25))
+        prompt = max(prompt * 1.25, *[_money(t.get('input_cache_write') or 0) for t in tiers])
     context, completion = (int(endpoint['context_length']), int(completion))
     if prompt_tokens:
         context = min(context, int(prompt_tokens))
     if context <= 0 or completion <= 0:
         raise ValueError('positive context and completion limits are required for reservation')
-    return context * prompt + completion * _money(pricing['completion'])
+    output = max(_money(t.get('completion', pricing['completion'])) for t in tiers)
+    return context * prompt + completion * output
 
 def quoted_model_reserve(cfg, fetch=None) -> float:
     if cfg.get('api', 'openrouter') != 'openrouter':
@@ -124,6 +126,7 @@ class SpendBudget:
         self._pending = {}
         self._largest = {}
         self._spent = 0.0
+        self._phase_spent = 0.0
         self._stop = None
         self.run_dir.mkdir(parents=True, exist_ok=True)
         if self.path.exists():
@@ -149,6 +152,9 @@ class SpendBudget:
                     self._pending[e['ticket']]['unknown'] = True
                 elif e['event'] == 'limit':
                     previous_limit = _money(e['usd'])
+            phase_tickets = {e['ticket'] for e in events[1:] if e['event'] == 'reserve' and e.get('preflight')}
+            self._phase_spent = sum(_money(e['usd']) for e in events[1:]
+                                    if e['event'] == 'settle' and e['ticket'] in phase_tickets)
             kinds = {e['ticket']: e['kind'] for e in events[1:] if e['event'] == 'reserve'}
             for e in events[1:]:
                 if e['event'] == 'settle' and (not e.get('assumed')) and (e['ticket'] in kinds):
@@ -158,6 +164,8 @@ class SpendBudget:
                     usd = self._assumed(pending)
                     self._write({'event': 'settle', 'ticket': ticket, 'usd': usd, 'generation_id': pending.get('generation_id'), 'assumed': True})
                     self._spent += usd
+                    if pending.get('preflight'):
+                        self._phase_spent += usd
                     self._pending.pop(ticket)
             if self._pending:
                 raise ValueError('unsettled request reservations remain; reconcile spend.jsonl before resuming')
@@ -175,11 +183,17 @@ class SpendBudget:
         if self._spent >= self.limit:
             self._stop = 'cumulative budget reached'
         self.shared = None
+        self.phase = None
+        self.shared_owner = str(self.path.resolve())
         if os.environ.get('FCBENCH_SHARED_BUDGET'):
             from .shared_budget import SharedBudget
             self.shared = SharedBudget(os.environ['FCBENCH_SHARED_BUDGET'], os.environ.get('FCBENCH_TOTAL_USD', '220'))
-            self.shared_owner = str(self.path.resolve())
             self.shared.sync(self.shared_owner, self._spent, self._pending)
+        if os.environ.get('FCBENCH_PREFLIGHT_BUDGET'):
+            from .shared_budget import SharedBudget
+            self.phase = SharedBudget(os.environ['FCBENCH_PREFLIGHT_BUDGET'], 25)
+            self.phase.sync(self.shared_owner, self._phase_spent,
+                            {ticket: item for ticket, item in self._pending.items() if item.get('preflight')})
 
     def set_context(self, **context):
         self._local.context = context
@@ -202,12 +216,33 @@ class SpendBudget:
                 if self._spent + held + amount <= self.limit + 1e-09:
                     ticket = uuid.uuid4().hex
                     event = {'event': 'reserve', 'ticket': ticket, 'kind': kind, 'ceiling_usd': amount, 'context': getattr(self._local, 'context', {})}
-                    if self.shared and (not self.shared.reserve(self.shared_owner, ticket, amount)):
+                    if self.phase:
+                        event['preflight'] = True
+                    acquired = []
+                    try:
+                        for guard in (self.phase, self.shared):
+                            if guard:
+                                try:
+                                    available = guard.reserve(self.shared_owner, ticket, amount)
+                                except BudgetStop as error:
+                                    label = 'preflight $25' if guard is self.phase else 'overall $220'
+                                    raise BudgetStop(f'{label}: {error}') from error
+                                if not available:
+                                    break
+                                acquired.append(guard)
+                        else:
+                            self._write(event)
+                            self._pending[ticket] = event
+                            return ticket
+                    except BaseException:
+                        for guard in reversed(acquired):
+                            guard.settle(self.shared_owner, ticket, 0)
+                        raise
+                    for guard in reversed(acquired):
+                        guard.settle(self.shared_owner, ticket, 0)
+                    if acquired or self.shared or self.phase:
                         self._condition.wait(timeout=1)
                         continue
-                    self._write(event)
-                    self._pending[ticket] = event
-                    return ticket
                 if not self._pending:
                     self._stop = 'remaining cumulative budget cannot cover the next request reservation'
                     raise BudgetStop(self._stop)
@@ -230,6 +265,10 @@ class SpendBudget:
                 self._pending.pop(ticket)
                 if self.shared:
                     self.shared.settle(self.shared_owner, ticket, amount)
+                if self.phase:
+                    self.phase.settle(self.shared_owner, ticket, amount)
+                if pending.get('preflight'):
+                    self._phase_spent += amount
                 if not assumed:
                     self._observe(pending['kind'], amount)
                 if amount > pending['ceiling_usd'] + 1e-09:
